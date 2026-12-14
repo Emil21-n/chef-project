@@ -15,10 +15,10 @@ export class StrapiRequestError extends Error {
 }
 
 export function getStrapiApiUrl() {
-  const strapiUrl = process.env.NEXT_PUBLIC_STRAPI_API_URL?.trim();
+  const strapiUrl = process.env.STRAPI_API_URL?.trim();
 
   if (!strapiUrl) {
-    throw new Error("Missing NEXT_PUBLIC_STRAPI_API_URL environment variable.");
+    throw new Error("Missing STRAPI_API_URL environment variable.");
   }
 
   return strapiUrl.replace(/\/$/, "");
@@ -26,11 +26,11 @@ export function getStrapiApiUrl() {
 
 export function getStrapiPublicUrl() {
   const strapiPublicUrl =
-    process.env.NEXT_PUBLIC_STRAPI_PUBLIC_URL?.trim() ||
-    process.env.NEXT_PUBLIC_STRAPI_API_URL?.trim();
+    process.env.STRAPI_PUBLIC_URL?.trim() ||
+    process.env.STRAPI_API_URL?.trim();
 
   if (!strapiPublicUrl) {
-    throw new Error("Missing NEXT_PUBLIC_STRAPI_PUBLIC_URL environment variable.");
+    throw new Error("Missing STRAPI_PUBLIC_URL environment variable.");
   }
 
   return strapiPublicUrl.replace(/\/$/, "");

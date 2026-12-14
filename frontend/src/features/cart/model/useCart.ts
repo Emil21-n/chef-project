@@ -8,6 +8,7 @@ import {
 } from "@/entities/product/model/options";
 import type { ProductWithSection } from "@/entities/product/model/types";
 import type { AddToastState, CartItem } from "@/features/cart/model/types";
+import { reachGoal } from "@/lib/metrika";
 import type { SelectedProductOption } from "@/shared/model/restaurant";
 
 export function useCart() {
@@ -48,6 +49,11 @@ export function useCart() {
       }
 
       return [...current, { ...product, cartKey, quantity, selectedOptions }];
+    });
+
+    reachGoal("add_to_cart", {
+      productId: product.id,
+      quantity
     });
 
     return true;
@@ -132,7 +138,10 @@ export function useCart() {
     clearCart: () => setCart([]),
     closeCart: () => setCartOpen(false),
     increaseCartItem,
-    openCart: () => setCartOpen(true),
+    openCart: () => {
+      reachGoal("cart_open");
+      setCartOpen(true);
+    },
     removeFromCart,
     subtotal,
     totalItems,

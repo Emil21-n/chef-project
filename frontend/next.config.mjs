@@ -4,12 +4,12 @@ const contentSecurityPolicy = [
   "object-src 'none'",
   "frame-ancestors 'none'",
   "form-action 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  "script-src 'self' 'unsafe-inline' https://mc.yandex.ru https://mc.yandex.com https://yastatic.net",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "media-src 'self' blob: https:",
   "font-src 'self' data:",
-  "connect-src 'self' https://sublime-delight-1a4de16cb4.strapiapp.com",
+  "connect-src 'self' https://mc.yandex.ru https://mc.yandex.com",
   "frame-src https://yandex.ru https://*.yandex.ru https://yandex.com https://*.yandex.com",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
@@ -60,7 +60,14 @@ const nextConfig = {
     remotePatterns: [
       {
         protocol: "https",
-        hostname: "static.tildacdn.com"
+        hostname: "chefschoice-turk.ru",
+        pathname: "/uploads/**"
+      },
+      {
+        protocol: "http",
+        hostname: "127.0.0.1",
+        port: "1337",
+        pathname: "/uploads/**"
       }
     ]
   },

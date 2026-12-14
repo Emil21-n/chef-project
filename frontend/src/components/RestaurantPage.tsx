@@ -10,6 +10,7 @@ import { useMenuCatalog } from "@/features/menu-catalog/model/useMenuCatalog";
 import { MenuCatalog } from "@/features/menu-catalog/ui/MenuCatalog";
 import { useProductModal } from "@/features/product-preview/model/useProductModal";
 import { ClosedHoursNotice } from "@/features/restaurant-status/ui/ClosedHoursNotice";
+import { SutlacPromoBanner } from "@/features/site-promo/ui/SutlacPromoBanner";
 import { Footer } from "@/layouts/Footer";
 import { SiteHeader } from "@/layouts/SiteHeader";
 import { ContactsSection } from "@/sections/ContactsSection";
@@ -99,6 +100,7 @@ export function RestaurantPage({ data }: RestaurantPageProps) {
       />
       <AddToast toast={cart.addToast} onUndo={cart.undoLastAddition} />
       <ClosedHoursNotice contactInfo={contactInfo} />
+      <SutlacPromoBanner />
     </>
   );
 }
