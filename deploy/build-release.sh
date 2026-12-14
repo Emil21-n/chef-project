@@ -4,7 +4,8 @@ set -euo pipefail
 source_dir=/srv/chef-project/source
 release_root=/srv/chef-project/releases
 current_link=/srv/chef-project/current
-env_file=/etc/chef-project/frontend.env
+env_file="${CHEF_PROJECT_ENV_FILE:-/etc/chef-project/frontend.env}"
+activate="${CHEF_PROJECT_ACTIVATE:-true}"
 release_id="$(date -u +%Y%m%d%H%M%S)"
 release_dir="${release_root}/${release_id}"
 
@@ -41,6 +42,8 @@ read_env_value() {
 }
 
 [[ "${EUID}" -eq 0 ]] || die "run as root"
+[[ "$activate" == "true" || "$activate" == "false" ]] \
+  || die "CHEF_PROJECT_ACTIVATE must be true or false"
 [[ -d "$source_dir" ]] || die "missing source directory: ${source_dir}"
 [[ -r "$env_file" ]] || die "missing environment file: ${env_file}"
 [[ ! -e "$release_dir" ]] || die "release already exists: ${release_dir}"
@@ -50,13 +53,13 @@ if find "$source_dir" -maxdepth 1 -type f -name '.env*' -print -quit \
   die "environment files must not be present in ${source_dir}"
 fi
 
-strapi_api_url="$(read_env_value NEXT_PUBLIC_STRAPI_API_URL)"
-strapi_public_url="$(read_env_value NEXT_PUBLIC_STRAPI_PUBLIC_URL)"
+strapi_api_url="$(read_env_value STRAPI_API_URL)"
+strapi_public_url="$(read_env_value STRAPI_PUBLIC_URL)"
 
-for url in "$strapi_api_url" "$strapi_public_url"; do
-  [[ "$url" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[^[:space:]]*)?$ ]] \
-    || die "Strapi build URLs must be absolute HTTPS URLs"
-done
+[[ "$strapi_api_url" == "http://127.0.0.1:1337" ]] \
+  || die "STRAPI_API_URL must use the loopback-only Strapi endpoint"
+[[ "$strapi_public_url" == "https://chefschoice-turk.ru" ]] \
+  || die "STRAPI_PUBLIC_URL must use the production HTTPS origin"
 
 previous_release=""
 if [[ -L "$current_link" ]]; then
@@ -66,15 +69,15 @@ fi
 cd "$source_dir"
 
 runuser -u chefapp -- env \
-  NEXT_PUBLIC_STRAPI_API_URL="$strapi_api_url" \
-  NEXT_PUBLIC_STRAPI_PUBLIC_URL="$strapi_public_url" \
+  STRAPI_API_URL="$strapi_api_url" \
+  STRAPI_PUBLIC_URL="$strapi_public_url" \
   NEXT_TELEMETRY_DISABLED=1 \
   NODE_OPTIONS=--max-old-space-size=768 \
   npm ci --no-audit --no-fund
 
 runuser -u chefapp -- env \
-  NEXT_PUBLIC_STRAPI_API_URL="$strapi_api_url" \
-  NEXT_PUBLIC_STRAPI_PUBLIC_URL="$strapi_public_url" \
+  STRAPI_API_URL="$strapi_api_url" \
+  STRAPI_PUBLIC_URL="$strapi_public_url" \
   NEXT_TELEMETRY_DISABLED=1 \
   NODE_OPTIONS=--max-old-space-size=768 \
   npm run build
@@ -84,6 +87,11 @@ runuser -u chefapp -- cp -a .next/standalone/. "$release_dir/"
 install -d -o chefapp -g chefapp "$release_dir/.next"
 runuser -u chefapp -- cp -a .next/static "$release_dir/.next/static"
 runuser -u chefapp -- cp -a public "$release_dir/public"
+
+if [[ "$activate" == "false" ]]; then
+  printf 'release=%s\nactivated=false\n' "$release_id"
+  exit 0
+fi
 
 ln -sfnT "$release_dir" "$current_link"
 chown -h chefapp:chefapp "$current_link"
