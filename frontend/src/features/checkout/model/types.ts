@@ -1,4 +1,5 @@
 import type { CartItem } from "@/features/cart/model/types";
+import type { AnalyticsSnapshot } from "@/features/analytics/types";
 import type { SelectedProductOption } from "@/shared/model/restaurant";
 
 export type CheckoutCustomer = {
@@ -57,6 +58,7 @@ export type CheckoutPayment = {
 };
 
 export type CheckoutOrder = {
+  analytics?: AnalyticsSnapshot;
   id: string;
   orderNumber?: string;
   strapiDocumentId?: string;

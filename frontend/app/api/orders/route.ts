@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { customerGroupingKey, sanitizeOrderAnalytics } from "@/features/analytics/server";
 
 import {
   buildCartItemKey,
@@ -492,33 +493,6 @@ function buildValidatedItems(
   };
 }
 
-function buildOrderResponse(
-  savedRecord: StrapiRecord,
-  fallback: CheckoutOrder
-): CheckoutOrder {
-  const orderNumber = stringValue(savedRecord.orderNumber, fallback.orderNumber || fallback.id);
-
-  return {
-    ...fallback,
-    id: orderNumber,
-    orderNumber,
-    strapiDocumentId: stringValue(
-      savedRecord.documentId,
-      savedRecord.id ? String(savedRecord.id) : fallback.strapiDocumentId
-    ),
-    status: "created",
-    paymentStatus: "unpaid",
-    currency: CURRENCY,
-    payment: {
-      provider: "none",
-      status: "unpaid",
-      redirectUrl: null,
-      externalPaymentId: null
-    },
-    createdAt: stringValue(savedRecord.createdAt, fallback.createdAt)
-  };
-}
-
 function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) {
     return `[${value.map(canonicalJson).join(",")}]`;
@@ -533,6 +507,45 @@ function canonicalJson(value: unknown): string {
   }
 
   return JSON.stringify(value) ?? "null";
+}
+
+function assertStoredOrder(record: StrapiRecord, expected?: CheckoutOrder) {
+  const customer = readObject(record.customer);
+  const delivery = readObject(record.delivery);
+  const items = Array.isArray(record.items) ? record.items : [];
+  const complete =
+    stringValue(record.orderNumber).length > 0 &&
+    stringValue(record.documentId, record.id ? String(record.id) : "").length > 0 &&
+    [customer?.name, customer?.phone, customer?.email, record.deliveryTime].every(
+      (value) => typeof value === "string" && value.trim().length > 0
+    ) &&
+    (delivery?.methodCode === "pickup" ||
+      (delivery?.methodCode === "delivery" &&
+        stringValue(delivery.street).trim() && stringValue(delivery.house).trim())) &&
+    record.currency === CURRENCY &&
+    record.privacyAgreement === true &&
+    items.length > 0 &&
+    items.every((value) => {
+      const item = readObject(value);
+      return item && stringValue(item.productId) && stringValue(item.name).trim() &&
+        Number.isInteger(item.quantity) && Number(item.quantity) > 0 &&
+        Number.isInteger(item.price) && Number(item.price) >= 0 &&
+        item.totalPrice === Number(item.price) * Number(item.quantity) &&
+        Array.isArray(item.selectedOptions);
+    }) &&
+    Number.isInteger(record.totalAmount) && Number(record.totalAmount) > 0 &&
+    items.reduce((sum, value) => sum + numberValue(readObject(value)?.totalPrice), 0) === record.totalAmount;
+
+  if (!complete) {
+    throw new Error("Stored order is incomplete; payment creation stopped.");
+  }
+
+  if (expected) {
+    const fields = ["orderNumber", "customer", "delivery", "deliveryTime", "items", "totalAmount", "currency", "privacyAgreement"] as const;
+    if (fields.some((field) => canonicalJson(record[field]) !== canonicalJson(expected[field]))) {
+      throw new Error("Stored order differs from validated checkout; payment creation stopped.");
+    }
+  }
 }
 
 function buildOrderDelivery(draft: NormalizedDraft["delivery"]) {
@@ -573,7 +586,7 @@ function matchesExistingDraft(record: StrapiRecord, draft: NormalizedDraft) {
     stringValue(record.orderNumber) === draft.orderNumber &&
     stringValue(record.deliveryTime) === draft.deliveryTime &&
     record.privacyAgreement === draft.privacyAgreement &&
-    canonicalJson(record.customer) === canonicalJson(draft.customer) &&
+    canonicalJson({ name: readObject(record.customer)?.name, phone: readObject(record.customer)?.phone, email: readObject(record.customer)?.email }) === canonicalJson(draft.customer) &&
     canonicalJson(record.delivery) === canonicalJson(buildOrderDelivery(draft.delivery)) &&
     canonicalJson(comparableItems(record.items)) === canonicalJson(comparableItems(draft.items)) &&
     (
@@ -588,6 +601,7 @@ async function ensureYooKassaPayment(
   savedOrder: CheckoutOrder,
   responseStatus: 200 | 201
 ) {
+  assertStoredOrder(savedRecord);
   const orderNumber = savedOrder.orderNumber || savedOrder.id;
   const orderDocumentId = savedOrder.strapiDocumentId;
 
@@ -785,7 +799,11 @@ export async function POST(request: Request) {
                     discountTotal: 0,
                     minOrder,
                     frontendTotalAmount: draftResult.normalized.frontendTotalAmount,
-                    validatedAt: createdAt
+                    validatedAt: createdAt,
+                    analytics: {
+                      ...sanitizeOrderAnalytics(readObject(body)?.analytics),
+                      ...customerGroupingKey(order.customer)
+                    }
                   },
                   privacyAgreement: order.privacyAgreement,
                   source: SOURCE,
@@ -810,9 +828,15 @@ export async function POST(request: Request) {
         }
       }
 
-      const savedOrder = reusedExisting
-        ? buildStoredOrder(savedRecord)
-        : buildOrderResponse(savedRecord, order);
+      // Read the persisted snapshot before opening a payment. A successful POST
+      // response alone must not hide missing buyer or item data behind the draft.
+      const persistedRecord = await findOrderByNumber(orderNumber);
+      if (!persistedRecord) {
+        throw new Error("Saved order could not be read back; payment creation stopped.");
+      }
+      assertStoredOrder(persistedRecord, reusedExisting ? undefined : order);
+      savedRecord = persistedRecord;
+      const savedOrder = buildStoredOrder(savedRecord);
 
       return ensureYooKassaPayment(savedRecord, savedOrder, reusedExisting ? 200 : 201);
     });

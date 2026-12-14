@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { reachGoalOnce } from "@/lib/metrika";
+
 type PaymentState =
   | "checking"
   | "pending"
@@ -18,6 +20,10 @@ type PaymentResultProps = {
 type StatusPayload = {
   paymentStatus?: string;
   notificationStatus?: string;
+  orderPrice?: number;
+  currency?: string;
+  analyticsPurchaseChannel?: "browser" | "crm" | "excluded";
+  paymentTest?: boolean;
 };
 
 const MAX_ATTEMPTS = 15;
@@ -31,6 +37,24 @@ export function PaymentResult({ orderNumber }: PaymentResultProps) {
     let attempt = 0;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let cancelled = false;
+
+    const sendSuccessGoal = (payload: StatusPayload) => {
+      const orderPrice = Number(payload.orderPrice);
+
+      if (
+        cancelled || payload.paymentStatus !== "paid" ||
+        payload.paymentTest === true || payload.notificationStatus === "skipped_test" ||
+        payload.analyticsPurchaseChannel === "crm" || payload.analyticsPurchaseChannel === "excluded" ||
+        !Number.isFinite(orderPrice) || orderPrice <= 0
+      ) return;
+
+      // Legacy orders may retain browser tracking. CRM orders have one server purchase channel.
+      void reachGoalOnce("order_success", orderNumber, {
+        orderNumber,
+        order_price: orderPrice,
+        currency: payload.currency || "RUB"
+      });
+    };
 
     const checkStatus = async () => {
       attempt += 1;
@@ -46,11 +70,13 @@ export function PaymentResult({ orderNumber }: PaymentResultProps) {
         if (cancelled) return;
 
         if (payload.paymentStatus === "paid") {
+          sendSuccessGoal(payload);
+
           setState(
-            payload.notificationStatus === "sent"
-              ? "paid"
-              : payload.notificationStatus === "skipped_test"
-                ? "paid-test"
+            payload.paymentTest === true || payload.notificationStatus === "skipped_test"
+              ? "paid-test"
+              : payload.notificationStatus === "sent"
+                ? "paid"
                 : "paid-delayed"
           );
           return;

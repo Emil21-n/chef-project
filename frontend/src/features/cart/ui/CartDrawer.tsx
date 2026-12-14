@@ -19,7 +19,9 @@ import {
   createCheckoutOrderNumber
 } from "@/features/checkout/model/build-order";
 import type { CheckoutOrder } from "@/features/checkout/model/types";
+import { captureCheckoutAnalytics } from "@/features/analytics/browser";
 import { formatPrice } from "@/shared/lib/format";
+import { reachGoal, reachGoalOnce } from "@/lib/metrika";
 import { CloseIcon, MinusIcon, PlusIcon } from "@/shared/ui/icons";
 
 type CartDrawerProps = {
@@ -325,6 +327,7 @@ export function CartDrawer({
   const [submitError, setSubmitError] = useState("");
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
   const checkoutOrderNumberRef = useRef("");
+  const submissionInFlightRef = useRef(false);
   const deliveryDateMin = getDateInputValue();
   const deliveryDateMax = getDateInputValue(
     new Date(Date.now() + MAX_SCHEDULE_DAYS * 24 * 60 * 60 * 1000)
@@ -401,6 +404,7 @@ export function CartDrawer({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submissionInFlightRef.current) return;
 
     const errors = validateCheckoutForm(checkoutForm, cart, subtotal, safeMinOrder);
     setCheckoutErrors(errors);
@@ -461,10 +465,20 @@ export function CartDrawer({
       privacyAgreement: checkoutForm.privacyAccepted
     });
 
+    submissionInFlightRef.current = true;
     setIsSubmittingOrder(true);
 
     try {
+      order.analytics = await captureCheckoutAnalytics();
       const createdOrder = await createCheckoutOrder(order);
+      // An accepted server order is distinct from a form attempt or a paid purchase.
+      if (createdOrder.payment?.test !== true) {
+        await reachGoalOnce("order_submit", createdOrder.orderNumber || createdOrder.id, {
+          orderNumber: createdOrder.orderNumber || createdOrder.id,
+          order_price: createdOrder.totalAmount,
+          currency: createdOrder.currency || "RUB"
+        });
+      }
 
       const redirectUrl = createdOrder.payment?.redirectUrl;
 
@@ -506,6 +520,7 @@ export function CartDrawer({
 
       setSubmitError("Не удалось создать заказ. Попробуйте еще раз.");
     } finally {
+      submissionInFlightRef.current = false;
       setIsSubmittingOrder(false);
     }
   };
@@ -893,6 +908,7 @@ export function CartDrawer({
               type="button"
               disabled={!canStartCheckout}
               onClick={() => {
+                reachGoal("checkout_start");
                 setCheckoutVisible(true);
                 setCheckoutErrors({});
                 setSubmittedOrder(null);

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { paymentAnalyticsFlags } from "@/features/analytics/server";
 
 import {
+  buildStoredOrder,
   findOrderByNumber,
   OrderNotificationError,
   reconcileYooKassaPayment
@@ -19,6 +21,17 @@ function readObject(value: unknown): Record<string, unknown> {
 function readNotificationStatus(record: Record<string, unknown>) {
   const status = readObject(record.payment).notificationEmailStatus;
   return typeof status === "string" ? status : "pending";
+}
+
+function readPaidOrderMetrics(record: Record<string, unknown>) {
+  const order = buildStoredOrder(record);
+
+  return { ...paymentAnalyticsFlags(record), ...(order.paymentStatus === "paid"
+    ? {
+        orderPrice: order.totalAmount,
+        currency: order.currency || "RUB"
+      }
+    : {}) };
 }
 
 export async function GET(request: Request) {
@@ -45,7 +58,8 @@ export async function GET(request: Request) {
         orderNumber,
         paymentStatus: record.paymentStatus || "unpaid",
         orderStatus: record.orderStatus || "created",
-        notificationStatus: readNotificationStatus(record)
+        notificationStatus: readNotificationStatus(record),
+        ...readPaidOrderMetrics(record)
       });
     }
 
@@ -59,7 +73,14 @@ export async function GET(request: Request) {
       orderStatus: order.status,
       notificationStatus: reconciledRecord
         ? readNotificationStatus(reconciledRecord)
-        : "pending"
+        : "pending",
+      ...paymentAnalyticsFlags(reconciledRecord || record),
+      ...(order.paymentStatus === "paid"
+        ? {
+            orderPrice: order.totalAmount,
+            currency: order.currency || "RUB"
+          }
+        : {})
     });
   } catch (error) {
     if (error instanceof OrderNotificationError) {
@@ -70,7 +91,8 @@ export async function GET(request: Request) {
           orderNumber,
           paymentStatus: record.paymentStatus || "paid",
           orderStatus: record.orderStatus || "confirmed",
-          notificationStatus: readNotificationStatus(record)
+          notificationStatus: readNotificationStatus(record),
+          ...readPaidOrderMetrics(record)
         });
       }
     }
