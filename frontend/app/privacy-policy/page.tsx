@@ -21,9 +21,9 @@ export const metadata: Metadata = {
   }
 };
 
-const operatorName = "Индивидуальный предприниматель Алигаев Салех Надир Оглы";
-const operatorInn = "622908355868";
-const operatorOgrnip = "325620000002670";
+const operatorName = "Общество с ограниченной ответственностью «СТАМБУЛ ФУД»";
+const operatorInn = "7743477420";
+const operatorOgrn = "1257700409230";
 const operatorEmail = "chef.choice@yandex.ru";
 
 const operatorRights = [
@@ -196,7 +196,7 @@ export default function PrivacyPolicyPage() {
             с требованиями Федерального закона от 27.07.2006 N 152-ФЗ
             «О персональных данных» и определяет порядок обработки персональных данных
             и меры по обеспечению безопасности персональных данных, предпринимаемые
-            Оператором: {operatorName}, ИНН {operatorInn}, ОГРНИП {operatorOgrnip}.
+            Оператором: {operatorName}, ИНН {operatorInn}, ОГРН {operatorOgrn}.
           </p>
           <p>
             Оператор ставит своей важнейшей целью и условием осуществления деятельности

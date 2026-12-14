@@ -32,9 +32,6 @@ export function Footer({ contactInfo }: { contactInfo: ContactInfo }) {
           <a href={contactInfo.whatsapp} target="_blank" rel="noreferrer">
             WhatsApp
           </a>
-          <a href={contactInfo.instagram} target="_blank" rel="noreferrer">
-            Instagram
-          </a>
         </div>
       </div>
     </footer>
